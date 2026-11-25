@@ -127,3 +127,11 @@ __report_working_directory() {
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd __report_working_directory
 
+
+# jj workspace helper (source in dotfiles bin/ws). A script can't cd the
+# parent shell, so this wrapper cds to the path ws prints outside of Rex.
+ws() {
+  local dir
+  dir=$("$HOME/bin/ws" "$@") || return
+  [[ -n "$dir" ]] && cd "$dir"
+}

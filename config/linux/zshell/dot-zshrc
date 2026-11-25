@@ -110,3 +110,11 @@ function edit-last () {
   done
 }
 
+
+# jj workspace helper (source in dotfiles bin/ws). A script can't cd the
+# parent shell, so this wrapper cds to the path ws prints outside of Rex.
+ws() {
+  local dir
+  dir=$("$HOME/bin/ws" "$@") || return
+  [[ -n "$dir" ]] && cd "$dir"
+}

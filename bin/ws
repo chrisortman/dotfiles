@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+#
+# ws NAME [--tab]
+#
+# Create a jj workspace for the current repo at
+#   ~/code/worktrees/<root repo name>/NAME
+# and take you there.
+#
+# Inside Rex:
+#   (default)  open a new Rex session named NAME, placed right after the
+#              current session, and switch the app to it
+#   --tab      open a new tab named NAME in the current session
+# Outside Rex:
+#   the workspace path is printed on stdout. A script cannot change its
+#   parent shell's directory, so the `ws` shell function in .zshrc wraps
+#   this script and cds to whatever it prints.
+#
+# All informational output goes to stderr so stdout stays clean for that.
+
+set -euo pipefail
+
+WORKTREES_DIR="${WS_WORKTREES_DIR:-$HOME/code/worktrees}"
+
+die() { echo "ws: $*" >&2; exit 1; }
+usage() { echo "usage: ws NAME [--tab]" >&2; exit "${1:-1}"; }
+
+name=""
+tab=false
+for arg in "$@"; do
+  case "$arg" in
+    --tab) tab=true ;;
+    -h|--help) usage 0 ;;
+    -*) die "unknown option: $arg" ;;
+    *) [[ -z "$name" ]] || usage; name="$arg" ;;
+  esac
+done
+[[ -n "$name" ]] || usage
+[[ "$name" != */* && "$name" != .* ]] || die "invalid workspace name: $name"
+
+workspace_root=$(jj workspace root 2>/dev/null) || die "not inside a jj repo"
+
+# Find the repo that owns the store, even when run from a secondary workspace.
+# In the main workspace .jj/repo is a directory; in a secondary workspace it is
+# a file holding the path to the main workspace's .jj/repo.
+repo_store="$workspace_root/.jj/repo"
+if [[ -f "$repo_store" ]]; then
+  repo_store=$(<"$repo_store")
+  [[ "$repo_store" = /* ]] || repo_store="$workspace_root/.jj/$repo_store"
+fi
+main_root=$(cd "$repo_store/../.." && pwd -P)
+repo_name=$(basename "$main_root")
+repo_name="${repo_name#.}"   # ~/.dotfiles -> dotfiles
+
+dest="$WORKTREES_DIR/$repo_name/$name"
+
+if [[ -e "$dest" ]]; then
+  echo "ws: $dest already exists, using it" >&2
+else
+  mkdir -p "$(dirname "$dest")"
+  jj workspace add --name "$name" "$dest" >&2
+fi
+
+if [[ -n "${REX_SESSION:-}" ]] && command -v rex >/dev/null 2>&1; then
+  if $tab; then
+    rex window new -s "$REX_SESSION" "$name" -c "$dest" >/dev/null
+  else
+    new_session=$(rex new "$name" -c "$dest" --window "$name" --json \
+      | jrf --lax -o tsv '_["session_id"]')
+    rex session move "$new_session" --after "$REX_SESSION" >/dev/null \
+      || echo "ws: could not reorder sessions" >&2
+    client=$(rex client ls -s "$REX_SESSION" --json \
+      | jrf --lax -o tsv '_["clients"][0]["client_id"]' 2>/dev/null || true)
+    if [[ -n "$client" ]]; then
+      rex -C "$client" do session.select session_id="$new_session" >/dev/null \
+        || echo "ws: created session '$name' but could not switch to it (is Remote Control enabled?)" >&2
+    else
+      echo "ws: created session '$name'; no Rex app attached to switch" >&2
+    fi
+  fi
+else
+  printf '%s\n' "$dest"
+fi

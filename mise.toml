@@ -72,3 +72,10 @@ run = 'eza -D -1 config'
 description = "Install the ui.sh tool, uses node"
 run = "npx @uidotsh/install $UIDOTSH_TOKEN"
 
+
+[tasks."install:bin"]
+description = "Symlink the scripts in bin/ into ~/bin"
+run = '''
+mkdir -p {{vars.home_dir}}/bin
+for f in {{config_root}}/bin/*; do ln -sfn "$f" {{vars.home_dir}}/bin/; done
+'''
