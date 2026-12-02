@@ -23,6 +23,10 @@ WORKTREES_DIR="${WS_WORKTREES_DIR:-$HOME/code/worktrees}"
 
 die() { echo "ws: $*" >&2; exit 1; }
 usage() { echo "usage: ws NAME [--tab]" >&2; exit "${1:-1}"; }
+# jrf does `require "bundler/setup"`, so run from the current directory it
+# loads that project's Gemfile under jrf's own Ruby and blows up. Run it
+# from / where there is no Gemfile.
+jrf() ( cd / && command jrf "$@" )
 
 name=""
 tab=false
