@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
 # ws NAME [--tab]
+# ws --done
 #
 # Create a jj workspace for the current repo at
 #   ~/code/worktrees/<root repo name>/NAME
@@ -15,6 +16,11 @@
 #   parent shell's directory, so the `ws` shell function in .zshrc wraps
 #   this script and cds to whatever it prints.
 #
+# ws --done, run from inside a workspace that ws created, tears it down:
+# it refuses unless the working copy is empty, then forgets the workspace,
+# deletes its directory, and closes the Rex session (or --tab window) named
+# after it. Outside Rex it prints the main repo path so the wrapper cds there.
+#
 # All informational output goes to stderr so stdout stays clean for that.
 
 set -euo pipefail
@@ -22,7 +28,7 @@ set -euo pipefail
 WORKTREES_DIR="${WS_WORKTREES_DIR:-$HOME/code/worktrees}"
 
 die() { echo "ws: $*" >&2; exit 1; }
-usage() { echo "usage: ws NAME [--tab]" >&2; exit "${1:-1}"; }
+usage() { echo "usage: ws NAME [--tab] | ws --done" >&2; exit "${1:-1}"; }
 # jrf does `require "bundler/setup"`, so run from the current directory it
 # loads that project's Gemfile under jrf's own Ruby and blows up. Run it
 # from / where there is no Gemfile.
@@ -30,16 +36,22 @@ jrf() ( cd / && command jrf "$@" )
 
 name=""
 tab=false
+done=false
 for arg in "$@"; do
   case "$arg" in
     --tab) tab=true ;;
+    --done) done=true ;;
     -h|--help) usage 0 ;;
     -*) die "unknown option: $arg" ;;
     *) [[ -z "$name" ]] || usage; name="$arg" ;;
   esac
 done
-[[ -n "$name" ]] || usage
-[[ "$name" != */* && "$name" != .* ]] || die "invalid workspace name: $name"
+if $done; then
+  [[ -z "$name" ]] && ! $tab || usage
+else
+  [[ -n "$name" ]] || usage
+  [[ "$name" != */* && "$name" != .* ]] || die "invalid workspace name: $name"
+fi
 
 workspace_root=$(jj workspace root 2>/dev/null) || die "not inside a jj repo"
 
@@ -54,6 +66,44 @@ fi
 main_root=$(cd "$repo_store/../.." && pwd -P)
 repo_name=$(basename "$main_root")
 repo_name="${repo_name#.}"   # ~/.dotfiles -> dotfiles
+
+if $done; then
+  workspace_root=$(cd "$workspace_root" && pwd -P)
+  [[ "$workspace_root" != "$main_root" ]] \
+    || die "this is the main workspace; --done only removes secondary ones"
+  name=$(basename "$workspace_root")
+  # Only ever delete a directory laid out the way ws creates them.
+  [[ "$(cd "$WORKTREES_DIR/$repo_name" 2>/dev/null && pwd -P)" == "$(dirname "$workspace_root")" ]] \
+    || die "$workspace_root is not under $WORKTREES_DIR/$repo_name, so ws did not create it"
+  jj workspace list -T 'name ++ "\n"' | grep -qxF "$name" \
+    || die "no jj workspace named '$name'"
+  [[ "$(jj log --no-graph -r @ -T 'if(empty, "empty")')" == empty ]] \
+    || die "working copy has changes; commit, squash, or abandon them first"
+
+  jj -R "$main_root" workspace forget "$name" >&2
+  rm -rf "$workspace_root"
+  echo "ws: removed workspace '$name' ($workspace_root)" >&2
+
+  # Close the Rex session or window that `ws NAME` opened. This kills the
+  # shell running this script, so it has to be the last thing we do.
+  if [[ -n "${REX_SESSION:-}" ]] && command -v rex >/dev/null 2>&1; then
+    info=$(rex session inspect --json)
+    # One field per line, so labels with spaces survive.
+    { read -r session_id; read -r session_label; read -r window_id; read -r window_label; } \
+      < <(jrf --lax -o tsv '
+      w = _["windows"].find { |w| w["window_id"] == _["active_window_id"] } || {}
+      [_["session_id"], _["label"], w["window_id"], w["label"]]' <<<"$info") || true
+    if [[ "$session_label" == "$name" ]]; then
+      rex kill "$session_id" >/dev/null
+    elif [[ "$window_label" == "$name" ]]; then
+      rex window close "$window_id" >/dev/null
+    else
+      echo "ws: no Rex session or window named '$name'; leaving Rex alone" >&2
+    fi
+  fi
+  printf '%s\n' "$main_root"
+  exit 0
+fi
 
 dest="$WORKTREES_DIR/$repo_name/$name"
 
