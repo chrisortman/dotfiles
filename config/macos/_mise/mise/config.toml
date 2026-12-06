@@ -6,12 +6,14 @@ run = 'echo "running build tasks"'
 
 [settings]
 idiomatic_version_file_enable_tools = ["ruby"]
+upgrade.auto_prune = false
 
 [settings.ruby]
 compile=false
 
 [tools]
 age = "latest"
+"aqua:gastownhall/beads" = "1.3.4"
 aws-cli = "latest"
 claude = "latest"
 codex = "latest"
@@ -22,7 +24,7 @@ jujutsu = "latest"
 lua = "5.1"
 node = "lts"
 python = "3.11.11"
-ruby = "3.4"
+ruby = "4.0.10"
 rust = "latest"
 tree-sitter = "latest"
 yarn = "3.8.7"
