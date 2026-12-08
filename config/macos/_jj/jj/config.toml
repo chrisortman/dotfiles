@@ -10,17 +10,14 @@ email = "chris-ortman@uiowa.edu"
 [aliases]
 tug = ["bookmark", "move", "--from", "heads(::@- & bookmarks())", "--to", "@-"]
 log-recent = ["log", "-r", "current() & recent()"]
-wut = ["log", "-r", "work()"]
-pe = ["prev","--edit"]
-ne = ["next", "--edit"]
-#log-recent = ["log", "-r", "default() & recent()"]
-#log-full = ["log", "-r", "default()"]
 
 [revset-aliases]
+'immutable_heads()' = 'builtin_immutable_heads() | remote_bookmarks("main") | remote_bookmarks("demo") | remote_bookmarks("project") | remote_bookmarks("project_demo")'
+'default()' = 'coalesce(trunk(), root())::present(@) | ancestors(visible_heads(), 2)'
+'current()' = 'coalesce(trunk(),root())::present(@) | ancestors(visible_heads() & recent(), 2)'
 'work()' = 'ancestors((visible_heads() & mine()) | (mine() & bookmarks()), 3)'
 'recent()' = 'committer_date(after:"1 month ago")'
 'closest_bookmark(to)' = 'heads(::to & bookmarks())'
-'immutable_heads()' = 'builtin_immutable_heads() | remote_bookmarks("main") | remote_bookmarks("demo") | remote_bookmarks("project") | remote_bookmarks("project_demo")'
 
 # set all remote bookmarks (commits pushed to remote branches) to be immutable
 # https://zerowidth.com/2025/jj-tips-and-tricks/
@@ -35,3 +32,5 @@ ne = ["next", "--edit"]
 # Alternatively, swap colors
 "diff token" = { reverse = false, underline = false }
 
+[revsets]
+log = "all()"

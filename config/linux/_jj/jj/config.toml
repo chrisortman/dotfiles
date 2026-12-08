@@ -14,10 +14,6 @@ default-command = "log"
 tug = ["bookmark", "move", "--from", "heads(::@- & bookmarks())", "--to", "@-"]
 log-recent = ["log", "-r", "current() & recent()"]
 wut = ["log", "-r", "work()"]
-pe = ["prev","--edit"]
-ne = ["next", "--edit"]
-ep = ["prev","--edit"]
-en = ["next", "--edit"]
 
 [revset-aliases]
 # set all remote bookmarks (commits pushed to remote branches) to be immutable
